@@ -1,0 +1,21 @@
+# Windows + Python 3.11 建議。核心對話只用標準函式庫連 Ollama。
+faster-whisper>=1.0.3
+sounddevice>=0.4.7
+numpy>=1.26
+pyttsx3>=2.90
+mediapipe>=0.10.14
+opencv-python>=4.9
+PyAutoGUI>=0.9.54
+psutil>=5.9
+# v0.2：常駐喚醒詞（CPU）、自然語音（線上 Edge TTS）、螢幕理解截圖
+openwakeword>=0.6.0
+onnxruntime>=1.17
+edge-tts>=6.1.12
+pygame>=2.5
+Pillow>=10.0
+# 聲紋門禁（sherpa-onnx 中文聲紋 + 模板加密）
+sherpa-onnx>=1.10
+cryptography>=42
+kokoro>=0.9.4
+misaki[zh]>=0.9
+soundfile>=0.12

@@ -1,0 +1,9 @@
+J.A.R.V.I.S. 電影模式（朋友版）
+
+需求：Windows + NVIDIA 顯卡（建議 16GB VRAM）+ Python 3.11/3.12 + Ollama
+安裝：雙擊 setup_movie.bat，自動裝套件、下載 qwen3.5:9b 多模態大腦與聲紋模型、建桌面捷徑
+啟動：雙擊桌面 JARVIS，HUD 按 F11 全螢幕，說 Hey Jarvis 下指令
+聲紋（可選）：python main.py --enroll-voice 念三句錄入，再把 config.json 的 voiceprint_enabled 改 true
+手勢：食指移動、捏合點擊、握拳拖曳、V 手勢捲動、張掌暫停
+隱私：大腦、聽覺、聲紋都在本機；語音 Kokoro 本地優先，失敗才退回線上 Edge
+更新：git pull（若從 GitHub 取得）或換新版 zip，config.json 與 .owner.voice 保留

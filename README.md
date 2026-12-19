@@ -1,0 +1,114 @@
+# J.A.R.V.I.S. 本地版 v1.0 電影模式
+
+給你的 RTX 5060 Ti 16GB 電腦用的本地 AI 管家：**電影風 HUD + 常駐喚醒詞 + 本地 LLM 大腦 + 本地語音辨識 + 自然語音 + 螢幕理解 + 攝影機手勢控制滑鼠 + 聲紋門禁**。
+
+危險動作走白名單與確認，不讓 LLM 任意執行 shell 指令。
+
+## 快速開始（Windows，Python 3.11 + Ollama 先裝好）
+
+1. 雙擊 `setup_movie.bat`：裝套件、下載 qwen3.5:9b／qwen3.5:9b／聲紋模型、建桌面捷徑。
+2. 錄聲紋：`python main.py --enroll-voice` 念三句，設聲紋檔密碼；再把 `config.json` 的 `voiceprint_enabled` 改 `true`。
+3. 雙擊桌面 JARVIS（或 `run_movie.bat`）：HUD 開機序列跑完按 F11 全螢幕，說 **Hey Jarvis** 下指令。
+
+聲紋邊界：啟用後每句語音指令先比對聲紋，相似度不到 0.70（`voiceprint_threshold` 可調）直接拒絕；沒錄入、沒錄音或比對出錯一律不放行（fail-closed）。聲紋是辨識不是密碼，防不了高品質錄音重播，付款／交易仍要本人確認。HUD 裡打字下的指令不經聲紋（HUD 只綁 127.0.0.1 本機）。
+
+## 架構
+
+| 模組 | 檔案 | 技術 |
+|---|---|---|
+| 喚醒 | `jarvis/wake.py` | openWakeWord「Hey Jarvis」，CPU 常駐不占 VRAM |
+| 大腦 | `jarvis/brain.py` | Ollama 本地模型，預設 `qwen3.5:9b` |
+| 耳朵 | `jarvis/ears.py` | SenseVoice 中文優先（sherpa-onnx CPU），失敗退回 faster-whisper `large-v3-turbo` |
+| 嘴巴 | `jarvis/mouth.py` | Kokoro-82M v1.1-zh 本地中文男聲 `zm_012`，失敗退回 Edge 台灣男聲，再退回 Windows SAPI |
+| 螢幕眼睛 | `jarvis/eyes.py` | 截圖（只在記憶體）→ Ollama 視覺模型 `qwen3.5:9b`，回答完卸載釋放 VRAM |
+| 手勢 | `jarvis/hands.py` | MediaPipe Hands + OpenCV HUD + PyAutoGUI |
+| 工具 | `jarvis/actions.py` | 白名單指令：時間、系統狀態、截圖、音量、媒體、開程式/網站、搜尋 |
+| 主程式 | `main.py` | 文字 / 語音 / 喚醒 / 手勢模式切換 |
+
+## 安裝（Windows）
+
+前置：Python 3.11、NVIDIA 驅動、Ollama。
+
+```powershell
+ollama pull qwen3.5:9b
+ollama pull qwen3.5:9b
+cd jarvis
+py -3.11 -m venv .venv
+.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+pip install -r requirements.txt
+```
+
+VRAM 排程（16GB）：大腦 Qwen3 14B Q4 約 9GB + Whisper 約 1.5GB 常駐；視覺模型約 6GB 只在看螢幕時載入、回答完卸載，所以第一次看螢幕會等模型載入與大腦換出，之後追問聊天時大腦再載回。這是 16GB 的必要取捨，不要把三個模型全常駐。
+
+## 執行
+
+```powershell
+# 完整版：常駐喚醒 + 手勢
+python main.py --gesture --wake
+
+# 只喚醒語音
+python main.py --wake
+
+# 按 Enter 說話（不用喚醒詞）
+python main.py
+
+# 只手勢 / 文字測試 / 無硬體示範
+python main.py --gesture-only
+python main.py --text
+python main.py --demo
+```
+
+喚醒流程：說 **"Hey Jarvis"** → 它回「我在，你」→ 說指令 → 回答完 6 秒內可直接追問，不用再喚醒。openWakeWord 沒有預訓練的中文「賈維斯」模型，所以喚醒詞是英文；之後訓練自訂模型後把路徑填進 `config.json` 的 `wake_model_path` 即可換中文喚醒。誤觸或叫不醒時調 `wake_threshold`（0.55 預設，調低更靈敏）。
+
+## 自然語音與隱私取捨
+
+預設 `tts_engine: "kokoro"` 用 Kokoro-82M v1.1-zh 本地中文男聲 `zm_012`（需 `misaki[zh]`，已列入 requirements），回覆文字不外送。Kokoro 不可用時會退回微軟 Edge 台灣男聲，**該句文字會送到微軟伺服器合成**；完全禁止外送時把 `config.json` 改成 `"tts_engine": "sapi"`，只用 Windows 內建離線語音。
+
+## 螢幕理解
+
+說「看一下螢幕，這個錯誤是什麼意思」「螢幕上有什麼」「分析畫面」即可。截圖只存在記憶體、只送本地 Ollama、不寫入硬碟。看不清的內容它被要求明說，不捏造。
+
+## 手勢
+
+| 手勢 | 動作 |
+|---|---|
+| 食指伸出 | 移動滑鼠 |
+| 拇指與食指捏合 | 左鍵點擊 |
+| 握拳 | 按住拖曳，鬆開結束 |
+| 食指 + 中指（V）上下移動 | 捲動頁面 |
+| 五指張開維持 0.7 秒 | 暫停 / 恢復手勢控制 |
+| 視窗按 Q 或 Esc | 關閉手勢視窗 |
+
+緊急停止：把滑鼠甩到螢幕左上角，PyAutoGUI failsafe 會觸發。
+
+## 語音指令範例
+
+- 「Hey Jarvis」→「現在幾點」／「電腦狀態」
+- 「看一下螢幕，這頁在講什麼」
+- 「打開記事本」／「打開 YouTube」／「打開檔案總管」
+- 「打開流域」／「打開流域看世芯」→ 開啟產業鏈情報地圖（離線單檔 `atlas.html`，情報總覽／追蹤清單／研究簡報匯出）
+- 「搜尋 RTX 5060 Ti 微調教學」
+- 「音量大一點」／「靜音」／「下一首」／「截圖」
+- 「關閉視窗」→ 會先問確認
+- 其他問題交給本地 LLM 回答
+
+## 設定
+
+改 `config.json`：大腦/視覺模型、Whisper 裝置、攝影機編號、TTS 引擎與聲音、喚醒門檻、追問秒數。
+若 Whisper CUDA 報 cuDNN 錯誤，程式會自動退回 CPU `small` 模型；要恢復 GPU 速度，請安裝對應 CUDA/cuDNN 後重啟。
+
+## 測試
+
+```powershell
+python -m unittest discover -s tests -v
+```
+
+測試涵蓋手勢分類、指令路由、喚醒門檻/冷卻、螢幕意圖偵測與 TTS 分句，不需要攝影機、麥克風或 Ollama。
+
+## 已知限制
+
+1. 喚醒詞是英文 "Hey Jarvis"；中文喚醒需自訓 openWakeWord 模型。
+2. 自然語音走線上 Edge TTS；離線語音音質普通。本地 CosyVoice 可兼顧，但安裝重且再吃約 2GB VRAM。
+3. LLM 不自行選工具；工具由確定性路由觸發，這是刻意的安全取捨。
+4. 還沒有長期記憶；下一步可接向量資料庫。

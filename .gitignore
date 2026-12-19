@@ -1,0 +1,11 @@
+.owner.voice
+owner.voice
+memory/profile.json
+data/
+reports/
+models/
+__pycache__/
+*.pyc
+.env
+*.key
+*.pem

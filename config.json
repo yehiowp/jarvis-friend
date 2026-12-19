@@ -1,0 +1,37 @@
+{
+  "camera_index": 0,
+  "follow_up_seconds": 6,
+  "language": "zh",
+  "ollama_model": "qwen3.5:9b",
+  "ollama_url": "http://127.0.0.1:11434",
+  "require_wake_word": false,
+  "tts_engine": "kokoro",
+  "tts_rate": 185,
+  "tts_voice": "zh-TW-YunJheNeural",
+  "tts_volume": 1.0,
+  "user_name": "你",
+  "vision_model": "qwen3.5:9b",
+  "wake_model": "hey_jarvis",
+  "wake_model_path": "",
+  "wake_threshold": 0.55,
+  "wake_words": [
+    "賈維斯",
+    "jarvis"
+  ],
+  "whisper_compute_type": "float16",
+  "whisper_device": "cuda",
+  "whisper_model": "large-v3-turbo",
+  "hud_port": 8765,
+  "voiceprint_enabled": false,
+  "voiceprint_threshold": 0.7,
+  "ears_engine": "sensevoice",
+  "routines": [
+    {
+      "time": "07:30",
+      "command": "今日報告"
+    }
+  ],
+  "mcp_servers": {},
+  "kokoro_voice": "zm_012",
+  "kokoro_repo": "hexgrad/Kokoro-82M-v1.1-zh"
+}
