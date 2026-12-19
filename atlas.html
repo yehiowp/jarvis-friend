@@ -1,0 +1,6 @@
+<!doctype html><meta charset="utf-8"><title>流域 產業鏈情報地圖</title>
+<body style="background:#02070d;color:#bfe9ff;font-family:sans-serif">載入流域中…
+<script>
+(async()=>{let s='';for(let i=1;i<=4;i++){s+=await(await fetch('atlas/part'+i+'.txt')).text()}
+document.open();document.write(s);document.close()})();
+</script>
