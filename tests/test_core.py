@@ -72,6 +72,32 @@ class RouterTests(unittest.TestCase):
         self.assertTrue(result.handled)
         self.assertIn("3661", opened.call_args[0][0])
 
+    def test_atlas_split_parts_served_locally(self):
+        # 切片版流域不能用 file://（fetch 會被擋），須走 127.0.0.1 且只供應 atlas 檔案
+        import tempfile
+        import urllib.error
+        import urllib.request
+        from pathlib import Path
+
+        from jarvis.actions import _atlas_url
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "atlas").mkdir()
+            (root / "atlas.html").write_text("loader", encoding="utf-8")
+            (root / "atlas" / "part1.txt").write_text("part-one", encoding="utf-8")
+            (root / "config.json").write_text("secret-ish", encoding="utf-8")
+            url = _atlas_url(root / "atlas.html")
+            self.assertTrue(url.startswith("http://127.0.0.1:"))
+            base = url.rsplit("/", 1)[0]
+            self.assertEqual(urllib.request.urlopen(url, timeout=5).read().decode(), "loader")
+            self.assertEqual(
+                urllib.request.urlopen(base + "/atlas/part1.txt", timeout=5).read().decode(),
+                "part-one",
+            )
+            with self.assertRaises(urllib.error.HTTPError):
+                urllib.request.urlopen(base + "/config.json", timeout=5)
+
 
 class WakeTests(unittest.TestCase):
     def test_threshold_and_cooldown(self):

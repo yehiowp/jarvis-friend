@@ -57,6 +57,52 @@ def _atlas_path() -> Path | None:
     return next((p for p in candidates if p.exists()), None)
 
 
+_ATLAS_SERVER = None
+
+
+def _atlas_url(path: Path) -> str:
+    """流域切成 atlas/part*.txt 時，file:// 會被瀏覽器擋 fetch，
+    改用只綁 127.0.0.1、只供應 atlas.html 與 atlas/part*.txt 的本機伺服器。"""
+    global _ATLAS_SERVER
+    if not (path.parent / "atlas").is_dir():
+        return path.as_uri()
+    if _ATLAS_SERVER is None or _ATLAS_SERVER[0] != path.parent:
+        import re as _re
+        import threading
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+        root = path.parent
+
+        class _AtlasHandler(BaseHTTPRequestHandler):
+            def do_GET(self):  # noqa: N802
+                rel = self.path.split("?", 1)[0].lstrip("/")
+                if rel != "atlas.html" and not _re.fullmatch(r"atlas/part\d+\.txt", rel):
+                    self.send_error(404)
+                    return
+                target = root / rel
+                if not target.is_file():
+                    self.send_error(404)
+                    return
+                body = target.read_bytes()
+                self.send_response(200)
+                self.send_header(
+                    "Content-Type",
+                    "text/html; charset=utf-8" if rel.endswith(".html") else "text/plain; charset=utf-8",
+                )
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *args):
+                pass
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), _AtlasHandler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        _ATLAS_SERVER = (path.parent, server)
+    port = _ATLAS_SERVER[1].server_address[1]
+    return f"http://127.0.0.1:{port}/atlas.html"
+
+
 def open_atlas(compact: str) -> ActionResult:
     path = _atlas_path()
     if path is None:
@@ -69,7 +115,7 @@ def open_atlas(compact: str) -> ActionResult:
         m = re.search(r"\b(\d{4})\b", compact)
         company = m.group(1) if m else None
     fragment = f"#產業地圖/{company}" if company else "#情報總覽"
-    webbrowser.open(path.as_uri() + quote(fragment, safe="#/"))
+    webbrowser.open(_atlas_url(path) + quote(fragment, safe="#/"))
     if company:
         return ActionResult(True, f"正在打開流域，定位到 {company} 的產業鏈。")
     return ActionResult(True, "正在打開流域情報總覽。")

@@ -1,4 +1,4 @@
-# J.A.R.V.I.S. 本地版 v1.0 電影模式
+# J.A.R.V.I.S. 本地版 v1.2.1 電影模式
 
 給你的 RTX 5060 Ti 16GB 電腦用的本地 AI 管家：**電影風 HUD + 常駐喚醒詞 + 本地 LLM 大腦 + 本地語音辨識 + 自然語音 + 螢幕理解 + 攝影機手勢控制滑鼠 + 聲紋門禁**。
 
@@ -6,7 +6,7 @@
 
 ## 快速開始（Windows，Python 3.11 + Ollama 先裝好）
 
-1. 雙擊 `setup_movie.bat`：裝套件、下載 qwen3.5:9b／qwen3.5:9b／聲紋模型、建桌面捷徑。
+1. 雙擊 `setup_movie.bat`：裝套件、下載 qwen3.5:9b（大腦＋視覺共用）／聲紋模型、建桌面捷徑。
 2. 錄聲紋：`python main.py --enroll-voice` 念三句，設聲紋檔密碼；再把 `config.json` 的 `voiceprint_enabled` 改 `true`。
 3. 雙擊桌面 JARVIS（或 `run_movie.bat`）：HUD 開機序列跑完按 F11 全螢幕，說 **Hey Jarvis** 下指令。
 
@@ -31,7 +31,6 @@
 
 ```powershell
 ollama pull qwen3.5:9b
-ollama pull qwen3.5:9b
 cd jarvis
 py -3.11 -m venv .venv
 .venv\Scripts\Activate.ps1
@@ -39,7 +38,7 @@ python -m pip install --upgrade pip
 pip install -r requirements.txt
 ```
 
-VRAM 排程（16GB）：大腦 Qwen3 14B Q4 約 9GB + Whisper 約 1.5GB 常駐；視覺模型約 6GB 只在看螢幕時載入、回答完卸載，所以第一次看螢幕會等模型載入與大腦換出，之後追問聊天時大腦再載回。這是 16GB 的必要取捨，不要把三個模型全常駐。
+VRAM 排程（16GB）：大腦與視覺共用同一個 qwen3.5:9b 多模態模型，不用換出換入；聽覺 SenseVoice 走 CPU、語音 Kokoro 走 CPU，都不占 VRAM。Whisper 只在 SenseVoice 失敗時退回使用。
 
 ## 執行
 
@@ -87,7 +86,7 @@ python main.py --demo
 - 「Hey Jarvis」→「現在幾點」／「電腦狀態」
 - 「看一下螢幕，這頁在講什麼」
 - 「打開記事本」／「打開 YouTube」／「打開檔案總管」
-- 「打開流域」／「打開流域看世芯」→ 開啟產業鏈情報地圖（離線單檔 `atlas.html`，情報總覽／追蹤清單／研究簡報匯出）
+- 「打開流域」／「打開流域看世芯」→ 開啟產業鏈情報地圖（`atlas.html`＋`atlas/` 切片，賈維斯會用 127.0.0.1 本機伺服器開啟；不要直接雙擊 atlas.html，瀏覽器會擋切片載入）
 - 「搜尋 RTX 5060 Ti 微調教學」
 - 「音量大一點」／「靜音」／「下一首」／「截圖」
 - 「關閉視窗」→ 會先問確認
@@ -109,6 +108,6 @@ python -m unittest discover -s tests -v
 ## 已知限制
 
 1. 喚醒詞是英文 "Hey Jarvis"；中文喚醒需自訓 openWakeWord 模型。
-2. 自然語音走線上 Edge TTS；離線語音音質普通。本地 CosyVoice 可兼顧，但安裝重且再吃約 2GB VRAM。
+2. 預設語音是本地 Kokoro，完全離線；只有 Kokoro 不可用退回 Edge 時該句才會外送（見上方隱私取捨，可改 sapi 完全禁止）。
 3. LLM 不自行選工具；工具由確定性路由觸發，這是刻意的安全取捨。
-4. 還沒有長期記憶；下一步可接向量資料庫。
+4. 長期記憶是本機檔案＋中文 n-gram 語意搜尋，還沒接向量資料庫（embedding）。
