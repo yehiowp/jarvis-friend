@@ -1,5 +1,10 @@
 # Changelog
 
+## 未發布 — Jarvis v2.0 更正版規格核對（2026-12-20）
+- ChatGPT「助手」更正版規格抓回逐項核對：現況承認正確（qwen3.5:9b／SenseVoice／Kokoro／聲紋 fail-closed／天樞）、安全原則未違反、無編造完成宣稱；模型數字與延遲宣稱未查證標待核
+- 核對與整合決策存 `docs/JARVIS_V2_SPEC_REVIEW_2026-12-20.md`：電影對照 15 項、創新 16 項、講話方式、防火牆守衛設計、三期路線；僅設計文件，未啟用功能、未改程式與 system_prompt.md，稱呼與第一期施工範圍待裁決
+- GPT「自動納入好用功能」1.18–1.22 聲稱完成但無檔案與實機證據、版號與實際不一致，判定未驗證宣稱不寫入已完成，列待評估 backlog
+
 ## 未發布 — 桌面控制模組（agent-desktop）
 - 新增 `jarvis/desktop_control.py`：透過本機 agent-desktop 讀 Windows 無障礙介面操作桌面；預設關閉（`desktop_control_enabled: false`），關閉零行為改變；`--desktop` 本次啟用
 - 安全：程式白名單（預設 Notepad/Explorer/Calculator）、subprocess 參數陣列不用 shell、逾時控制；snapshot 低權限，click/type 先確認才執行，刪除/傳送/付款/購買類目標永不自動執行；全程稽核（source=desktop），snapshot 只在本機處理
