@@ -1,11 +1,8 @@
 # Changelog
 
-## 未發布 — 藍牙遙控模組
-- 新增 `jarvis/bluetooth_remote.py`：BLE GATT server（Windows WinRT），手機當遙控器送固定白名單低權限指令（音量/媒體/流域/報時/狀態/每日報告）；預設關閉（`bluetooth_remote_enabled: false`），關閉時零行為改變
-- 安全：白名單裝置 + HMAC-SHA256 挑戰-回應 fail-closed，失敗斷線/稽核/鎖定；指令帶序號+時間戳+MAC 防重放，速率限制；藍牙不解鎖、不繞過聲紋，不接受任意文字/shell/LLM 直通
-- 密鑰與白名單存本地 `data/bluetooth_remote.json`（不進 repo）；`--bluetooth-setup` / `--bluetooth-allow` / `--bluetooth` CLI
-- 參考 client `tools/ble_remote_client.py`、手機遙控頁 `tools/ble_remote.html`（Bluefy + Web Bluetooth，需 HTTPS）、設計文件 `docs/BLUETOOTH_REMOTE.md`
-- 新增 16 項單元測試（認證成功/失敗、白名單外拒絕、重放拒絕、高權限指令拒絕、預設關閉等）；WinRT 傳輸層尚未在 Windows 實機驗證
+## 天樞 NEXUS v1.4.1 — 2026-12-20
+- 流域改名天樞 NEXUS（v1.4）並整合缺口核對結果（GPT 搜尋、Claude 核對）：已核實更新寫入情報總覽（台化入股富邦智能運算 10%、Sivers 接入 C24 上游節點非龍頭與 Q3 財務、惠特無塵室 13 億建置案、新盛力前三季營收、Nokia-BT 合作至 2034）
+- 無法查證的持股／市佔數字一律標待核，不作已確認；惠特市佔不明存 null、LYSA 更正為申報餘額約 1,759 萬元；17 條鏈轉投資未逐筆驗收，不宣稱補齊
 
 ## v1.2.1 — 2026-12-19
 - 修 Kokoro 本地語音三個問題：補 `misaki[zh]` 相依（缺它中文 G2P 直接失敗、每句靜默退回線上 Edge）、改用 v1.1-zh 模型與男聲 `zm_012`（原 `zf_xiaoxiao` 是 v1.0 女聲）、拼接全部音訊片段（原只取第一段，長句會被截斷）；新增對應單元測試
