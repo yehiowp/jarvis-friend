@@ -23,6 +23,7 @@
   "whisper_model": "large-v3-turbo",
   "hud_port": 8765,
   "voiceprint_enabled": false,
+  "bluetooth_remote_enabled": false,
   "voiceprint_threshold": 0.7,
   "ears_engine": "sensevoice",
   "routines": [

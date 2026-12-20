@@ -111,3 +111,40 @@ python -m unittest discover -s tests -v
 2. 預設語音是本地 Kokoro，完全離線；只有 Kokoro 不可用退回 Edge 時該句才會外送（見上方隱私取捨，可改 sapi 完全禁止）。
 3. LLM 不自行選工具；工具由確定性路由觸發，這是刻意的安全取捨。
 4. 長期記憶是本機檔案＋中文 n-gram 語意搜尋，還沒接向量資料庫（embedding）。
+
+## 藍牙遙控（手機當遙控器，預設關閉）
+
+電腦廣播 BLE GATT 服務，手機通過白名單 + HMAC 認證後可送固定白名單指令
+（音量、播放/暫停、下一首、打開流域、報時、電腦狀態、今日報告）。
+藍牙不是門禁：不解鎖、不繞過聲紋；刪除/傳送/購買/安裝/任意文字一律不開放。
+
+```powershell
+python main.py --bluetooth-setup          # 產生密鑰（本地 data/，不進 repo）
+python main.py --bluetooth-allow <裝置識別碼>
+python main.py --bluetooth                # 本次啟用；或 config 改 bluetooth_remote_enabled: true
+```
+
+手機端沒有現成 App：nRF Connect 只能驗證廣播、算不了 HMAC；建議路徑是
+Bluefy 瀏覽器開 `tools/ble_remote.html`（需 HTTPS 託管）。完整設計、安全
+邊界、協定與 Windows 實機待驗證清單見 `docs/BLUETOOTH_REMOTE.md`。
+**WinRT 傳輸層尚未在 Windows 實機驗證**；核心認證邏輯已有單元測試。
+
+## 設定
+
+改 `config.json`：大腦/視覺模型、Whisper 裝置、攝影機編號、TTS 引擎與聲音、喚醒門檻、追問秒數。
+若 Whisper CUDA 報 cuDNN 錯誤，程式會自動退回 CPU `small` 模型；要恢復 GPU 速度，請安裝對應 CUDA/cuDNN 後重啟。
+
+## 測試
+
+```powershell
+python -m unittest discover -s tests -v
+```
+
+測試涵蓋手勢分類、指令路由、喚醒門檻/冷卻、螢幕意圖偵測與 TTS 分句，不需要攝影機、麥克風或 Ollama。
+
+## 已知限制
+
+1. 喚醒詞是英文 "Hey Jarvis"；中文喚醒需自訓 openWakeWord 模型。
+2. 預設語音是本地 Kokoro，完全離線；只有 Kokoro 不可用退回 Edge 時該句才會外送（見上方隱私取捨，可改 sapi 完全禁止）。
+3. LLM 不自行選工具；工具由確定性路由觸發，這是刻意的安全取捨。
+4. 長期記憶是本機檔案＋中文 n-gram 語意搜尋，還沒接向量資料庫（embedding）。

@@ -314,6 +314,9 @@ def main() -> int:
     parser.add_argument("--schedule", action="store_true", help="每日 20:00 自動產生開發報告")
     parser.add_argument("--no-tts", action="store_true", help="不朗讀回覆")
     parser.add_argument("--movie", action="store_true", help="電影模式：HUD+喚醒+手勢+排程全開，開機問候")
+    parser.add_argument("--bluetooth", action="store_true", help="本次啟用藍牙遙控（手機當遙控器，白名單+HMAC，預設關閉）")
+    parser.add_argument("--bluetooth-setup", action="store_true", help="產生藍牙遙控共享密鑰（本地 data/，不進 repo）")
+    parser.add_argument("--bluetooth-allow", metavar="DEVICE_ID", help="把裝置識別碼加入藍牙遙控白名單")
     parser.add_argument("--enroll-voice", action="store_true", help="錄入聲紋（3 句，加密保存）")
     parser.add_argument("--reseal-voice", action="store_true", help="更換聲紋檔密碼")
     parser.add_argument("--evolve", action="store_true", help="自動迭代報告：新版監看、模組評分、淘汰建議")
@@ -326,6 +329,28 @@ def main() -> int:
 
         print(evolve(apply=args.evolve_apply))
         return 0
+    if args.bluetooth_setup or args.bluetooth_allow:
+        from jarvis.bluetooth_remote import (
+            BluetoothConfigError,
+            allow_device,
+            setup_local_file,
+        )
+
+        try:
+            if args.bluetooth_setup:
+                path, secret_hex = setup_local_file(ROOT)
+                print(f"藍牙遙控密鑰已產生並存入 {path}（本地檔案，不進 repo）。")
+                print("請把下面這串密鑰抄到手機端遙控頁面，抄完不要截圖外傳：")
+                print(secret_hex)
+                print("接著用手機連一次，從稽核日誌或手機 App 取得裝置識別碼後執行：")
+                print("  python main.py --bluetooth-allow <裝置識別碼>")
+            if args.bluetooth_allow:
+                allowed = allow_device(ROOT, args.bluetooth_allow)
+                print(f"白名單已更新（{len(allowed)} 台）。")
+        except BluetoothConfigError as exc:
+            print(f"[藍牙遙控] {exc}")
+            return 1
+        return 0
     if args.reseal_voice:
         from jarvis.voiceprint import reseal
 
@@ -337,9 +362,34 @@ def main() -> int:
     if args.movie:
         args.hud = args.gesture = args.wake = args.schedule = True
     config = load_config()
+    if args.bluetooth:
+        config["bluetooth_remote_enabled"] = True
     jarvis = Jarvis(config, speak=not args.no_tts and not args.demo)
     hands = None
     try:
+        if config.get("bluetooth_remote_enabled"):
+            # 藍牙遙控：預設關閉；啟用時 fail-closed（設定不合法就不開
+            # 藍牙通道，但不影響賈維斯本體）。指令只走白名單固定短語的
+            # 確定性路由，不經 LLM；藍牙不解鎖、不繞過聲紋。
+            import threading
+
+            from jarvis.bluetooth_remote import (
+                BluetoothConfigError,
+                start_bluetooth_remote,
+            )
+
+            bt_lock = threading.Lock()
+
+            def bt_executor(phrase: str) -> str:
+                with bt_lock:
+                    before = len(jarvis.mouth.history)
+                    jarvis._dispatch(phrase)
+                    return "\n".join(jarvis.mouth.history[before:])
+
+            try:
+                start_bluetooth_remote(config, ROOT, jarvis.audit, bt_executor)
+            except BluetoothConfigError as exc:
+                print(f"[藍牙遙控] 未啟動（fail-closed）：{exc}")
         if args.hud:
             import webbrowser
 

@@ -19,3 +19,7 @@ cryptography>=42
 kokoro>=0.9.4
 misaki[zh]>=0.9
 soundfile>=0.12
+
+# 藍牙遙控（BLE GATT server，Windows WinRT；預設關閉，啟用才需要）
+winrt-Windows.Devices.Bluetooth.GenericAttributeProfile>=3.1,<4; sys_platform == "win32"
+winrt-Windows.Storage.Streams>=3.1,<4; sys_platform == "win32"

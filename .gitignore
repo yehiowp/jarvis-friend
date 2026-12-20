@@ -9,3 +9,4 @@ __pycache__/
 .env
 *.key
 *.pem
+data/bluetooth_remote.json

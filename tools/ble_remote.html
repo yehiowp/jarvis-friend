@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>賈維斯藍牙遙控</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 1rem; background: #0b0f14; color: #e6edf3; }
+  input { width: 100%; padding: .6rem; margin: .3rem 0 .8rem; box-sizing: border-box;
+          background: #161b22; color: #e6edf3; border: 1px solid #30363d; border-radius: 8px; }
+  button { padding: .8rem 1rem; margin: .25rem; border-radius: 8px; border: 1px solid #30363d;
+           background: #161b22; color: #e6edf3; font-size: 1rem; }
+  button:active { background: #1f6feb; }
+  #log { white-space: pre-wrap; font-size: .85rem; color: #8b949e; margin-top: 1rem; }
+</style>
+</head>
+<body>
+<h2>賈維斯藍牙遙控</h2>
+<p>需要 Web Bluetooth：iPhone 請用 Bluefy 瀏覽器開啟本頁（Safari 不支援），
+且本頁必須經 HTTPS 提供。密鑰只存在這支手機的 localStorage，不上傳任何地方。</p>
+<label>共享密鑰（hex，--bluetooth-setup 產生）</label>
+<input id="secret" autocomplete="off" placeholder="64 個 hex 字元">
+<label>裝置識別碼（白名單內的那個，須與電腦看到的一致）</label>
+<input id="deviceId" autocomplete="off" placeholder="例如手機的藍牙識別碼">
+<button id="connect">連線並認證</button>
+<div id="buttons"></div>
+<div id="log"></div>
+<script>
+const SERVICE = "6a617276-6973-4000-8000-000000000001";
+const CHALLENGE = "6a617276-6973-4000-8000-000000000002";
+const AUTH = "6a617276-6973-4000-8000-000000000003";
+const COMMAND = "6a617276-6973-4000-8000-000000000004";
+const STATUS = "6a617276-6973-4000-8000-000000000005";
+const COMMANDS = {
+  vol_up: "音量大", vol_down: "音量小", mute: "靜音",
+  play_pause: "播放/暫停", next_track: "下一首", prev_track: "上一首",
+  open_atlas: "打開流域", time_now: "現在幾點", date_today: "今天日期",
+  system_status: "電腦狀態", daily_report: "今日報告"
+};
+let chars = null, seq = Math.floor(Date.now() / 1000);
+const log = (m) => { document.getElementById("log").textContent += m + "\n"; };
+const enc = new TextEncoder();
+function hexToBytes(hex) {
+  const out = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < out.length; i++) out[i] = parseInt(hex.substr(i * 2, 2), 16);
+  return out;
+}
+function bytesToHex(bytes) {
+  return [...bytes].map(b => b.toString(16).padStart(2, "0")).join("");
+}
+async function hmacHex(secretHex, messageBytes) {
+  const key = await crypto.subtle.importKey(
+    "raw", hexToBytes(secretHex), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sig = await crypto.subtle.sign("HMAC", key, messageBytes);
+  return bytesToHex(new Uint8Array(sig));
+}
+function concatBytes(...parts) {
+  const total = parts.reduce((n, p) => n + p.length, 0);
+  const out = new Uint8Array(total);
+  let off = 0;
+  for (const p of parts) { out.set(p, off); off += p.length; }
+  return out;
+}
+for (const id of ["secret", "deviceId"]) {
+  const el = document.getElementById(id);
+  el.value = localStorage.getItem("jarvis-ble-" + id) || "";
+  el.addEventListener("change", () => localStorage.setItem("jarvis-ble-" + id, el.value.trim()));
+}
+const buttonsDiv = document.getElementById("buttons");
+for (const [code, label] of Object.entries(COMMANDS)) {
+  const b = document.createElement("button");
+  b.textContent = label;
+  b.onclick = () => sendCommand(code);
+  buttonsDiv.appendChild(b);
+}
+document.getElementById("connect").onclick = async () => {
+  try {
+    if (!navigator.bluetooth) { log("此瀏覽器沒有 Web Bluetooth（iPhone 請用 Bluefy）。"); return; }
+    const device = await navigator.bluetooth.requestDevice({
+      filters: [{ services: [SERVICE] }]
+    });
+    const server = await device.gatt.connect();
+    const service = await server.getPrimaryService(SERVICE);
+    chars = {
+      challenge: await service.getCharacteristic(CHALLENGE),
+      auth: await service.getCharacteristic(AUTH),
+      command: await service.getCharacteristic(COMMAND),
+      status: await service.getCharacteristic(STATUS)
+    };
+    const nonce = new Uint8Array((await chars.challenge.readValue()).buffer);
+    const secret = document.getElementById("secret").value.trim();
+    const deviceId = document.getElementById("deviceId").value.trim().toLowerCase();
+    const msg = concatBytes(enc.encode("jarvis-ble-auth\0"), enc.encode(deviceId),
+                            new Uint8Array([0]), nonce);
+    const mac = await hmacHex(secret, msg);
+    await chars.auth.writeValueWithResponse(enc.encode(mac));
+    log("已連線並送出 HMAC 認證。若電腦端拒絕，檢查白名單裝置識別碼是否一致。");
+  } catch (e) { log("連線失敗：" + e); }
+};
+async function sendCommand(cmd) {
+  try {
+    if (!chars) { log("尚未連線。"); return; }
+    const secret = document.getElementById("secret").value.trim();
+    const deviceId = document.getElementById("deviceId").value.trim().toLowerCase();
+    seq += 1;
+    const ts = Math.floor(Date.now() / 1000);
+    const mac = await hmacHex(secret,
+      enc.encode("jarvis-ble-cmd\0" + deviceId + "\0" + seq + "\0" + ts + "\0" + cmd));
+    const payload = enc.encode(JSON.stringify({ seq: seq, ts: ts, cmd: cmd, mac: mac }));
+    await chars.command.writeValueWithResponse(payload);
+    const status = new TextDecoder().decode(await chars.status.readValue());
+    log(cmd + " -> " + status);
+  } catch (e) { log("指令失敗：" + e); }
+}
+</script>
+</body>
+</html>
