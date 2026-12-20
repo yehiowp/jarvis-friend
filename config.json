@@ -34,5 +34,13 @@
   ],
   "mcp_servers": {},
   "kokoro_voice": "zm_012",
-  "kokoro_repo": "hexgrad/Kokoro-82M-v1.1-zh"
+  "kokoro_repo": "hexgrad/Kokoro-82M-v1.1-zh",
+  "desktop_control_enabled": false,
+  "desktop_control_exe": "",
+  "desktop_control_allowlist": [
+    "Notepad",
+    "Explorer",
+    "Calculator"
+  ],
+  "desktop_control_timeout_seconds": 15
 }

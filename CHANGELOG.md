@@ -1,5 +1,12 @@
 # Changelog
 
+## 未發布 — 桌面控制模組（agent-desktop）
+- 新增 `jarvis/desktop_control.py`：透過本機 agent-desktop 讀 Windows 無障礙介面操作桌面；預設關閉（`desktop_control_enabled: false`），關閉零行為改變；`--desktop` 本次啟用
+- 安全：程式白名單（預設 Notepad/Explorer/Calculator）、subprocess 參數陣列不用 shell、逾時控制；snapshot 低權限，click/type 先確認才執行，刪除/傳送/付款/購買類目標永不自動執行；全程稽核（source=desktop），snapshot 只在本機處理
+- 語音/文字指令：「看桌面記事本有什麼」「點擊記事本的檔案」「在記事本的文字編輯器輸入…」；設計文件 `docs/DESKTOP_CONTROL.md`
+- 限制：賈維斯須由桌面工作階段啟動，SSH/服務啟動看不到桌面；新增 9 項單元測試（mock subprocess）
+
+
 ## 天樞 NEXUS v1.4.1 — 2026-12-20
 - 流域改名天樞 NEXUS（v1.4）並整合缺口核對結果（GPT 搜尋、Claude 核對）：已核實更新寫入情報總覽（台化入股富邦智能運算 10%、Sivers 接入 C24 上游節點非龍頭與 Q3 財務、惠特無塵室 13 億建置案、新盛力前三季營收、Nokia-BT 合作至 2034）
 - 無法查證的持股／市佔數字一律標待核，不作已確認；惠特市佔不明存 null、LYSA 更正為申報餘額約 1,759 萬元；17 條鏈轉投資未逐筆驗收，不宣稱補齊

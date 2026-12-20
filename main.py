@@ -52,6 +52,10 @@ class Jarvis:
         self.brain.memory_context = self.memory.context_block()
         self.audit = AuditLog(ROOT / "data" / "audit.jsonl")
         self.pending = ""
+        self.pending_desktop = None
+        from jarvis.desktop_control import DesktopControl
+
+        self.desktop = DesktopControl(config, audit=self.audit)
         self.wake_words = [str(w).lower() for w in config.get("wake_words", ["賈維斯", "jarvis"])]
         self.require_wake_word = bool(config.get("require_wake_word", False))
 
@@ -70,6 +74,16 @@ class Jarvis:
             return True
         print(f"你：{text}")
         lowered = text.lower()
+
+        if self.pending_desktop:
+            if any(word in text for word in ("確認", "是", "好", "執行")) and "取消" not in text:
+                pending, self.pending_desktop = self.pending_desktop, None
+                self.mouth.say(self.desktop.execute_confirmed(pending).reply)
+                return True
+            if any(word in text for word in ("取消", "不要", "算了")):
+                self.pending_desktop = None
+                self.mouth.say("已取消。")
+                return True
 
         if self.pending:
             if any(word in text for word in ("確認", "是", "好", "執行")) and "取消" not in text:
@@ -103,6 +117,21 @@ class Jarvis:
             self.mouth.say("正在看你的螢幕，稍等。")
             self.mouth.say(self.eyes.ask(extract_screen_question(text)))
             return True
+
+        if self.desktop.enabled:
+            from jarvis.desktop_control import parse_desktop_command
+
+            parsed = parse_desktop_command(text)
+            if parsed:
+                action, app, target, typed = parsed
+                if action == "snapshot":
+                    self.mouth.say(self.desktop.snapshot(app).reply)
+                else:
+                    req = self.desktop.request_action(action, app, target, typed)
+                    if req.requires_confirmation:
+                        self.pending_desktop = req.pending
+                    self.mouth.say(req.reply)
+                return True
 
         result = route_command(text)
         if result.handled:
@@ -315,6 +344,7 @@ def main() -> int:
     parser.add_argument("--no-tts", action="store_true", help="不朗讀回覆")
     parser.add_argument("--movie", action="store_true", help="電影模式：HUD+喚醒+手勢+排程全開，開機問候")
     parser.add_argument("--bluetooth", action="store_true", help="本次啟用藍牙遙控（手機當遙控器，白名單+HMAC，預設關閉）")
+    parser.add_argument("--desktop", action="store_true", help="本次啟用桌面控制（agent-desktop，白名單程式，預設關閉；須從桌面工作階段啟動）")
     parser.add_argument("--bluetooth-setup", action="store_true", help="產生藍牙遙控共享密鑰（本地 data/，不進 repo）")
     parser.add_argument("--bluetooth-allow", metavar="DEVICE_ID", help="把裝置識別碼加入藍牙遙控白名單")
     parser.add_argument("--enroll-voice", action="store_true", help="錄入聲紋（3 句，加密保存）")
@@ -364,6 +394,8 @@ def main() -> int:
     config = load_config()
     if args.bluetooth:
         config["bluetooth_remote_enabled"] = True
+    if args.desktop:
+        config["desktop_control_enabled"] = True
     jarvis = Jarvis(config, speak=not args.no_tts and not args.demo)
     hands = None
     try:

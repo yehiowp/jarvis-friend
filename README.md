@@ -92,6 +92,32 @@ python main.py --demo
 - 「關閉視窗」→ 會先問確認
 - 其他問題交給本地 LLM 回答
 
+## 桌面控制（agent-desktop，預設關閉）
+
+透過本機 [agent-desktop](https://github.com/vercel-labs/agent-desktop)
+（Vercel Labs，Apache-2.0）讀取 Windows 無障礙介面，讓賈維斯看懂並操作
+桌面程式，不截圖、不搶滑鼠。安全邊界比照藍牙遙控：
+
+- 預設關閉（`desktop_control_enabled: false`），關閉時零行為改變
+- 程式白名單（預設 Notepad / Explorer / Calculator），白名單外一律拒絕
+- 讀取（snapshot）為低權限；點擊/輸入先問確認才執行；刪除/傳送/付款/
+  購買類目標永不自動執行；所有操作寫稽核 `data/audit.jsonl`
+- snapshot 內容只在本機處理，不外送
+
+```powershell
+npm install -g agent-desktop        # 或下載官方 release 執行檔
+python main.py --desktop            # 本次啟用；或 config 改 desktop_control_enabled: true
+```
+
+啟用後可說：「看桌面記事本有什麼」「點擊記事本的檔案」
+「在記事本的文字編輯器輸入你好」。
+
+**桌面工作階段限制**：賈維斯必須由登入桌面後啟動（雙擊捷徑/批次檔），
+透過 SSH 或系統服務啟動看不到桌面（Windows session 隔離），snapshot 會失敗。
+執行檔位置可由 `desktop_control_exe` 指定，留空時自動找
+`%USERPROFILE%\agent-desktop-test\...` 與 PATH。設計文件見
+`docs/DESKTOP_CONTROL.md`。
+
 ## 設定
 
 改 `config.json`：大腦/視覺模型、Whisper 裝置、攝影機編號、TTS 引擎與聲音、喚醒門檻、追問秒數。
