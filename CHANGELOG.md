@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.3.0 — 2026-12-21（v2 第一期，使用者裁決）
+- 稱呼走 config user_name（預設通用「你」，可自行改）
+- Firewall Guard 唯讀版 `jarvis/firewall_guard.py`：白名單唯讀查詢（netsh 設定檔狀態、netstat 監聽/連線），報告暴露埠與高風險服務，變更只產待核准清單、絕不自動改規則；非 Windows 降級、查不到不宣稱安全；說「防火牆檢查」或 `--firewall-check`，稽核 source=firewall-guard
+- 插話串流 `jarvis/barge_in.py`＋`Mouth.interrupt()`：播放中持續語音約 120ms 打斷 TTS 並接續聆聽（聲紋門禁照常）；預設關閉，`--barge-in` 啟用；無 AEC、建議耳機，無麥克風優雅降級
+- 新增 14 項單元測試（mock 系統輸出/音訊幀），共 43 項；Windows 實機防火牆輸出與麥克風插話尚未實測
+
 ## 未發布 — Jarvis v2.0 更正版規格核對（2026-12-20）
 - ChatGPT「助手」更正版規格抓回逐項核對：現況承認正確（qwen3.5:9b／SenseVoice／Kokoro／聲紋 fail-closed／天樞）、安全原則未違反、無編造完成宣稱；模型數字與延遲宣稱未查證標待核
 - 核對與整合決策存 `docs/JARVIS_V2_SPEC_REVIEW_2026-12-20.md`：電影對照 15 項、創新 16 項、講話方式、防火牆守衛設計、三期路線；僅設計文件，未啟用功能、未改程式與 system_prompt.md，稱呼與第一期施工範圍待裁決

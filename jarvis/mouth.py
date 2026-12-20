@@ -63,6 +63,8 @@ class Mouth:
         self.last_text = ""
         self.history: list[str] = []
         self._queue: queue.Queue[str | None] = queue.Queue()
+        self._speaking = threading.Event()
+        self._generation = 0  # interrupt() 遞增，舊句段自動失效
         if enabled:
             threading.Thread(target=self._run, daemon=True).start()
 
@@ -86,7 +88,11 @@ class Mouth:
             pygame.mixer.music.load(str(tmp))
             pygame.mixer.music.set_volume(self.volume)
             pygame.mixer.music.play()
+            gen = self._generation
             while pygame.mixer.music.get_busy():
+                if gen != self._generation:
+                    pygame.mixer.music.stop()
+                    break
                 pygame.time.wait(60)
             pygame.mixer.music.unload()
             return True
@@ -118,7 +124,11 @@ class Mouth:
                     pygame.mixer.init()
                 pygame.mixer.music.load(str(tmp))
                 pygame.mixer.music.play()
+                gen = self._generation
                 while pygame.mixer.music.get_busy():
+                    if gen != self._generation:
+                        pygame.mixer.music.stop()
+                        break
                     pygame.time.wait(60)
                 pygame.mixer.music.unload()
                 return True
@@ -148,7 +158,11 @@ class Mouth:
             text = self._queue.get()
             if text is None:
                 break
+            gen = self._generation
+            self._speaking.set()
             for sentence in split_sentences(text):
+                if gen != self._generation:
+                    break  # 已被插話打斷，剩餘句段不播
                 if self.engine == "kokoro" and self._speak_kokoro(sentence):
                     continue
                 if self.engine in ("auto", "edge", "kokoro") and self._speak_edge(sentence):
@@ -161,6 +175,8 @@ class Mouth:
                 except Exception as exc:
                     print(f"[TTS 錯誤] {exc}")
                     break
+            if self._queue.empty():
+                self._speaking.clear()
 
     def say(self, text: str) -> None:
         print(f"J.A.R.V.I.S.：{text}")
@@ -168,6 +184,27 @@ class Mouth:
         self.history.append(text)
         if self.enabled:
             self._queue.put(text)
+
+    @property
+    def is_speaking(self) -> bool:
+        return self._speaking.is_set() or not self._queue.empty()
+
+    def interrupt(self) -> None:
+        """插話打斷：清播放佇列並停目前播放；不取消已執行任務。"""
+        self._generation += 1
+        while True:
+            try:
+                self._queue.get_nowait()
+            except queue.Empty:
+                break
+        self._speaking.clear()
+        try:
+            import pygame
+
+            if pygame.mixer.get_init():
+                pygame.mixer.music.stop()
+        except Exception:
+            pass  # 無音訊裝置/未初始化時安靜降級
 
     def close(self) -> None:
         if self.enabled:

@@ -58,6 +58,7 @@ class Jarvis:
         self.desktop = DesktopControl(config, audit=self.audit)
         self.wake_words = [str(w).lower() for w in config.get("wake_words", ["賈維斯", "jarvis"])]
         self.require_wake_word = bool(config.get("require_wake_word", False))
+        self.address = str(config.get("user_name", "你"))
 
     def handle(self, raw_text: str) -> bool:
         before = len(self.mouth.history)
@@ -97,7 +98,7 @@ class Jarvis:
                 return True
 
         if any(word in text for word in ("結束程式", "關閉賈維斯", "你先休息", "退出")):
-            self.mouth.say("好的，你。我先待命。")
+            self.mouth.say(f"好的，{self.address}。我先待命。")
             return False
 
         if self.require_wake_word:
@@ -107,7 +108,7 @@ class Jarvis:
                 return True
             text = lowered.replace(matched, "", 1).strip(" ，,：:")
             if not text:
-                self.mouth.say("我在，你。請下指令。")
+                self.mouth.say(f"我在，{self.address}。請下指令。")
                 return True
 
         if self.handle_local(text):
@@ -146,6 +147,14 @@ class Jarvis:
     def handle_local(self, text: str) -> bool:
         """Memory / tasks / daily-report commands from the merged spec."""
         compact = text.replace(" ", "")
+        if any(word in compact for word in ("防火牆檢查", "防火牆狀態", "網路暴露", "監聽埠")):
+            from jarvis.firewall_guard import check as firewall_check, format_report
+
+            report = firewall_check()
+            reply = format_report(report, address=self.address)
+            self.audit.log(text, reply, 1, source="firewall-guard")
+            self.mouth.say(reply)
+            return True
         if compact.startswith("記住"):
             content = text[text.find("記住") + 2 :].strip(" ，,：:")
             if content:
@@ -270,14 +279,24 @@ def voice_loop(jarvis: Jarvis, config: dict, wake: bool = False) -> None:
             return
         else:
             print("[聲紋] 門禁啟用：只接受你的聲音。")
-    jarvis.mouth.say("系統上線。你，我在待命。")
+    barge = None
+    if config.get("barge_in_enabled"):
+        from jarvis.barge_in import BargeInMonitor, VadGate
+
+        barge = BargeInMonitor(
+            jarvis.mouth,
+            gate=VadGate(threshold_rms=float(config.get("barge_in_threshold_rms", 900))),
+        )
+        if not barge.start():
+            barge = None  # 無麥克風/缺套件優雅降級
+    jarvis.mouth.say(f"系統上線。{jarvis.address}，我在待命。")
     follow_up = float(config.get("follow_up_seconds", 6))
     while True:
         try:
             if listener is not None:
                 listener.wait_for_wake()
                 print("[喚醒] Hey Jarvis")
-                jarvis.mouth.say("我在，你。")
+                jarvis.mouth.say(f"我在，{jarvis.address}。")
             else:
                 input("\n按 Enter 開始說話（Ctrl+C 結束）……")
             # 喚醒後聽第一句；回答完在 follow_up 秒內可直接追問，不用再喚醒。
@@ -304,6 +323,11 @@ def voice_loop(jarvis: Jarvis, config: dict, wake: bool = False) -> None:
                     break
                 if not jarvis.handle(text):
                     return
+                if barge is not None:
+                    # 播放中可插話打斷；打斷後直接進下一輪聆聽（聲紋門禁照常）
+                    if barge.wait_while_speaking():
+                        print("[插話] 已打斷播放，請說。")
+                    barge.clear_trigger()
                 if listener is None:
                     break
         except KeyboardInterrupt:
@@ -351,9 +375,17 @@ def main() -> int:
     parser.add_argument("--reseal-voice", action="store_true", help="更換聲紋檔密碼")
     parser.add_argument("--evolve", action="store_true", help="自動迭代報告：新版監看、模組評分、淘汰建議")
     parser.add_argument("--evolve-apply", action="store_true", help="套用迭代：停用低分可選模組、更新登錄")
+    parser.add_argument("--firewall-check", action="store_true", help="Firewall Guard 唯讀檢查：報告防火牆/監聽埠/暴露狀態，不改任何規則")
+    parser.add_argument("--barge-in", action="store_true", help="本次啟用插話串流（播放中說話可打斷，預設關閉；無 AEC，建議戴耳機）")
     parser.add_argument("--demo", action="store_true", help="不需麥克風/攝影機/模型，示範指令路由")
     args = parser.parse_args()
 
+    if args.firewall_check:
+        from jarvis.firewall_guard import check as firewall_check, format_report
+
+        cfg = load_config()
+        print(format_report(firewall_check(), address=str(cfg.get("user_name", ""))))
+        return 0
     if args.evolve or args.evolve_apply:
         from jarvis.evolve import evolve
 
@@ -396,6 +428,8 @@ def main() -> int:
         config["bluetooth_remote_enabled"] = True
     if args.desktop:
         config["desktop_control_enabled"] = True
+    if args.barge_in:
+        config["barge_in_enabled"] = True
     jarvis = Jarvis(config, speak=not args.no_tts and not args.demo)
     hands = None
     try:
@@ -438,7 +472,7 @@ def main() -> int:
             h = datetime.now().hour
             greet = "早安" if h < 12 else "午安" if h < 18 else "晚安"
             jarvis.state = "ONLINE 上線"
-            jarvis.mouth.say(f"{greet}，你。所有系統上線，隨時待命。說 Hey Jarvis 就能叫我。")
+            jarvis.mouth.say(f"{greet}，{jarvis.address}。所有系統上線，隨時待命。說 Hey Jarvis 就能叫我。")
         if args.gesture or args.gesture_only:
             from jarvis.hands import Hands
 

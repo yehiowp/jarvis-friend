@@ -42,5 +42,8 @@
     "Explorer",
     "Calculator"
   ],
-  "desktop_control_timeout_seconds": 15
+  "desktop_control_timeout_seconds": 15,
+  "firewall_guard_readonly": true,
+  "barge_in_enabled": false,
+  "barge_in_threshold_rms": 900
 }
