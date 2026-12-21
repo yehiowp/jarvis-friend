@@ -132,13 +132,17 @@ def analyze(report: FirewallReport) -> FirewallReport:
             )
         elif enabled is None:
             report.findings.append(f"防火牆 {name} 設定檔狀態未取得（不宣稱安全）")
+    seen_risky: set[tuple[str, int]] = set()
     for p in report.exposed_ports:
         label = RISKY_PORTS.get(p.port)
         if label:
             report.findings.append(f"高風險服務對外監聽：{p.proto} {p.address}:{p.port}（{label}，PID {p.pid or '未知'}）")
-            report.recommendations.append(
-                f"待核准：確認 {label}（{p.port}）是否必要；非必要時關閉服務或限制來源（須核准，本模組不自動變更）"
-            )
+            # 同一服務綁多個位址時待核准只列一次（2026-12-21 實機 NetBIOS 三位址驗證）
+            if (label, p.port) not in seen_risky:
+                seen_risky.add((label, p.port))
+                report.recommendations.append(
+                    f"待核准：確認 {label}（{p.port}）是否必要；非必要時關閉服務或限制來源（須核准，本模組不自動變更）"
+                )
     exposed = report.exposed_ports
     if exposed:
         report.findings.append(f"對外（非 loopback）監聽埠共 {len(exposed)} 個")

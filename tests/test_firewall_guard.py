@@ -84,6 +84,20 @@ class FirewallGuardTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             _run_readonly("open_port_3389")
 
+    def test_risky_recommendation_deduped_across_addresses(self):
+        # 2026-12-21 實機：NetBIOS 139 綁三個位址，待核准只應列一次
+        netstat = """
+  TCP    0.0.0.0:445            0.0.0.0:0              LISTENING       4
+  TCP    192.168.1.5:139        0.0.0.0:0              LISTENING       4
+  TCP    100.64.0.5:139         0.0.0.0:0              LISTENING       4
+  TCP    10.0.0.5:139           0.0.0.0:0              LISTENING       4
+"""
+        runner = fake_runner({"netsh": FW_PROFILES.replace("OFF", "ON"), "netstat -ano -p TCP": netstat})
+        report = check(runner=runner, system="Windows")
+        self.assertEqual(sum("NetBIOS" in r for r in report.recommendations), 1)
+        self.assertEqual(sum("SMB" in r for r in report.recommendations), 1)
+        self.assertEqual(sum("NetBIOS" in f for f in report.findings), 3)
+
 
 if __name__ == "__main__":
     unittest.main()
