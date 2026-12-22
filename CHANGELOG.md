@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.4.0 — 2026-12-22（Mark 58 體驗功能，本地原創實作）
+- 拍手喚醒＋迎賓 `jarvis/clap_wake.py`：本地瞬態特徵偵測（峰值/背景躍升/過零率/高頻代理量），連拍兩下＋安靜間隔＋8 秒冷卻防誤觸；只迎賓、不解鎖、不繞聲紋、不觸發工具/桌面控制；預設關閉（`clap_wake_enabled: false`），`--clap-wake` 啟用，迎賓稱呼走 config user_name
+- Holo desk `jarvis/holo_desk.py`：說「啟動/關閉/切換全息桌面」或 `--holo` 切換圓形全息 HUD 工作台，沿用既有 HUD 技術棧、純介面切換不新增權限，輕量不加動畫迴圈
+- 手勢 3D 預覽 `jarvis/gesture_preview.py`：說「開啟手勢預覽」或 `--preview`，握拳拖拉旋轉、捏合縮放、V 手勢平移範例幾何（可載入本地 .obj 線框），手勢只作用於預覽、不控制桌面；不接 3D 列印機
+- 體驗概念借鑑、程式碼原創，不接雲端、不填金鑰；設計文件 `docs/MARK58_EXPERIENCE.md`
+- 新增 24 項單元測試（合成拍手訊號/時間窗/冷卻/停用/不解鎖門禁、Holo 狀態機與指令解析、預覽變換數學與邊界），共 68 項；麥克風拍手與手勢實機效果尚未實測
+
 ## v1.3.0 — 2026-12-21（v2 第一期，使用者裁決）
 - 稱呼走 config user_name（預設通用「你」，可自行改）
 - Firewall Guard 唯讀版 `jarvis/firewall_guard.py`：白名單唯讀查詢（netsh 設定檔狀態、netstat 監聽/連線），報告暴露埠與高風險服務，變更只產待核准清單、絕不自動改規則；非 Windows 降級、查不到不宣稱安全；說「防火牆檢查」或 `--firewall-check`，稽核 source=firewall-guard

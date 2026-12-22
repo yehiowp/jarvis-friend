@@ -68,9 +68,12 @@ def classify_hand(points: list[tuple[float, float]]) -> HandState:
 class Hands(threading.Thread):
     """Webcam + MediaPipe Hands -> mouse control with an Iron-Man-style HUD."""
 
-    def __init__(self, camera_index: int = 0) -> None:
+    def __init__(self, camera_index: int = 0, preview_controller=None) -> None:
         super().__init__(daemon=True, name="jarvis-hands")
         self.camera_index = camera_index
+        # 手勢 3D 預覽控制器（可選）：預覽啟用時手勢只作用於預覽變換，
+        # 不送滑鼠、不擴大桌面控制權限。
+        self.preview_controller = preview_controller
         self.stop_event = threading.Event()
         self.enabled = True
         self.status = "初始化"
@@ -130,6 +133,11 @@ class Hands(threading.Thread):
                 state = classify_hand(points)
 
             now = time.time()
+            preview_active = bool(self.preview_controller
+                                  and self.preview_controller.enabled)
+            if preview_active:
+                self.preview_controller.feed(state.gesture, state.index_tip,
+                                             state.pinch_distance)
             if state.gesture != last_gesture:
                 last_gesture = state.gesture
                 gesture_since = now
@@ -137,12 +145,12 @@ class Hands(threading.Thread):
             held = now - gesture_since
 
             # 張開手掌維持 0.7 秒：切換控制開關，避免誤觸。
-            if state.gesture == Gesture.OPEN_PALM and held > 0.7:
+            if not preview_active and state.gesture == Gesture.OPEN_PALM and held > 0.7:
                 self.enabled = not self.enabled
                 gesture_since = now + 999  # 同一次張掌只切換一次
                 print(f"[手勢] 控制{'啟用' if self.enabled else '暫停'}")
 
-            if self.enabled and state.gesture in (Gesture.POINT, Gesture.PINCH, Gesture.FIST):
+            if not preview_active and self.enabled and state.gesture in (Gesture.POINT, Gesture.PINCH, Gesture.FIST):
                 # 中央 70% 區域映射全螢幕，手不用揮到畫面邊緣。
                 nx = min(max((state.index_tip[0] - 0.15) / 0.70, 0.0), 1.0)
                 ny = min(max((state.index_tip[1] - 0.15) / 0.70, 0.0), 1.0)
@@ -150,16 +158,16 @@ class Hands(threading.Thread):
                 smooth_y += (ny * screen_h - smooth_y) * 0.35
                 pyautogui.moveTo(smooth_x, smooth_y, _pause=False)
 
-            if self.enabled and state.gesture == Gesture.PINCH and now - last_click > 0.55:
+            if not preview_active and self.enabled and state.gesture == Gesture.PINCH and now - last_click > 0.55:
                 pyautogui.click(_pause=False)
                 last_click = now
-            if self.enabled and state.gesture == Gesture.FIST and not dragging and held > 0.15:
+            if not preview_active and self.enabled and state.gesture == Gesture.FIST and not dragging and held > 0.15:
                 pyautogui.mouseDown(_pause=False)
                 dragging = True
             if dragging and state.gesture != Gesture.FIST:
                 pyautogui.mouseUp(_pause=False)
                 dragging = False
-            if self.enabled and state.gesture == Gesture.VICTORY:
+            if not preview_active and self.enabled and state.gesture == Gesture.VICTORY:
                 if scroll_anchor_y is None:
                     scroll_anchor_y = state.index_tip[1]
                 delta = scroll_anchor_y - state.index_tip[1]
@@ -169,6 +177,16 @@ class Hands(threading.Thread):
 
             # HUD
             h, w = frame.shape[:2]
+            if preview_active:
+                from jarvis.gesture_preview import project_points
+
+                pts = project_points(self.preview_controller.vertices,
+                                     self.preview_controller.transform, w, h)
+                for a, b in self.preview_controller.edges:
+                    cv2.line(frame, (int(pts[a][0]), int(pts[a][1])),
+                             (int(pts[b][0]), int(pts[b][1])), (255, 210, 80), 2)
+                cv2.putText(frame, "3D PREVIEW  FIST=ROTATE PINCH=SCALE V=PAN",
+                            (24, 78), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 210, 80), 2)
             cx, cy = w // 2, h // 2
             color = (255, 210, 80) if self.enabled else (80, 80, 255)
             cv2.circle(frame, (cx, cy), 92, color, 2)

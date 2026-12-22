@@ -59,6 +59,12 @@ class Jarvis:
         self.wake_words = [str(w).lower() for w in config.get("wake_words", ["賈維斯", "jarvis"])]
         self.require_wake_word = bool(config.get("require_wake_word", False))
         self.address = str(config.get("user_name", "你"))
+        from jarvis.gesture_preview import GesturePreviewController
+        from jarvis.holo_desk import HoloDesk
+
+        self.holo = HoloDesk()
+        self.preview = GesturePreviewController()
+        self.state = "STANDBY 待命"
 
     def handle(self, raw_text: str) -> bool:
         before = len(self.mouth.history)
@@ -147,6 +153,27 @@ class Jarvis:
     def handle_local(self, text: str) -> bool:
         """Memory / tasks / daily-report commands from the merged spec."""
         compact = text.replace(" ", "")
+        from jarvis.gesture_preview import parse_preview_command
+        from jarvis.holo_desk import parse_holo_command, holo_reply
+
+        holo_action = parse_holo_command(text)
+        if holo_action:
+            mode = self.holo.apply(holo_action)
+            self.state = "HOLO DESK 全息桌面" if self.holo.is_holo else "STANDBY 待命"
+            self.mouth.say(holo_reply(mode, self.address))
+            return True
+        preview_action = parse_preview_command(text)
+        if preview_action:
+            if preview_action == "on":
+                self.preview.set_enabled(True)
+                self.mouth.say("手勢 3D 預覽已開啟：握拳拖拉旋轉、捏合縮放、V 手勢平移。預覽只作用於介面，不控制桌面。")
+            elif preview_action == "off":
+                self.preview.set_enabled(False)
+                self.mouth.say("手勢 3D 預覽已關閉。")
+            else:
+                self.preview.reset()
+                self.mouth.say("預覽視角已重置。")
+            return True
         if any(word in compact for word in ("防火牆檢查", "防火牆狀態", "網路暴露", "監聽埠")):
             from jarvis.firewall_guard import check as firewall_check, format_report
 
@@ -377,6 +404,9 @@ def main() -> int:
     parser.add_argument("--evolve-apply", action="store_true", help="套用迭代：停用低分可選模組、更新登錄")
     parser.add_argument("--firewall-check", action="store_true", help="Firewall Guard 唯讀檢查：報告防火牆/監聽埠/暴露狀態，不改任何規則")
     parser.add_argument("--barge-in", action="store_true", help="本次啟用插話串流（播放中說話可打斷，預設關閉；無 AEC，建議戴耳機）")
+    parser.add_argument("--clap-wake", action="store_true", help="本次啟用拍手喚醒＋迎賓（連拍兩下，預設關閉；只迎賓，不解鎖、不繞聲紋）")
+    parser.add_argument("--holo", action="store_true", help="以 Holo desk 圓形全息工作台啟動 HUD（純介面切換）")
+    parser.add_argument("--preview", action="store_true", help="啟動時開啟手勢 3D 預覽（範例幾何；手勢只作用於預覽）")
     parser.add_argument("--demo", action="store_true", help="不需麥克風/攝影機/模型，示範指令路由")
     args = parser.parse_args()
 
@@ -430,6 +460,10 @@ def main() -> int:
         config["desktop_control_enabled"] = True
     if args.barge_in:
         config["barge_in_enabled"] = True
+    if args.clap_wake:
+        config["clap_wake_enabled"] = True
+    if args.holo:
+        args.hud = True
     jarvis = Jarvis(config, speak=not args.no_tts and not args.demo)
     hands = None
     try:
@@ -456,6 +490,31 @@ def main() -> int:
                 start_bluetooth_remote(config, ROOT, jarvis.audit, bt_executor)
             except BluetoothConfigError as exc:
                 print(f"[藍牙遙控] 未啟動（fail-closed）：{exc}")
+        if args.holo:
+            jarvis.holo.apply("on")
+            jarvis.state = "HOLO DESK 全息桌面"
+        if args.preview:
+            jarvis.preview.set_enabled(True)
+        clap_monitor = None
+        if config.get("clap_wake_enabled") and not args.demo:
+            # 拍手喚醒：只迎賓＋稽核，不解鎖、不繞聲紋、不觸發工具。
+            from jarvis.clap_wake import ClapDetector, ClapWakeMonitor, handle_clap_wake
+
+            def on_clap() -> None:
+                jarvis.state = "ONLINE 上線"
+                handle_clap_wake(jarvis.address, jarvis.mouth.say, jarvis.audit)
+
+            clap_monitor = ClapWakeMonitor(
+                on_clap,
+                detector=ClapDetector(
+                    peak_threshold=float(config.get("clap_peak_threshold", 0.22)),
+                    cooldown_seconds=float(config.get("clap_cooldown_seconds", 8.0)),
+                ),
+            )
+            if clap_monitor.start():
+                print("[拍手喚醒] 連拍兩下迎賓（只迎賓，不解鎖）。")
+            else:
+                clap_monitor = None
         if args.hud:
             import webbrowser
 
@@ -476,7 +535,8 @@ def main() -> int:
         if args.gesture or args.gesture_only:
             from jarvis.hands import Hands
 
-            hands = Hands(camera_index=int(config.get("camera_index", 0)))
+            hands = Hands(camera_index=int(config.get("camera_index", 0)),
+                          preview_controller=jarvis.preview)
             hands.start()
 
         if args.demo:
@@ -497,6 +557,8 @@ def main() -> int:
     finally:
         if hands:
             hands.stop()
+        if 'clap_monitor' in locals() and clap_monitor:
+            clap_monitor.stop()
         jarvis.close()
     return 0
 

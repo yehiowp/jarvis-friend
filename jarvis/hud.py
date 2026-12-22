@@ -63,6 +63,10 @@ def build_status(jarvis) -> dict:
         "recent": jarvis.audit.recent(6),
         "last_reply": jarvis.mouth.last_text,
         "state": getattr(jarvis, "state", "STANDBY 待命"),
+        **(jarvis.holo.status() if hasattr(jarvis, "holo")
+           else {"hud_mode": "standard", "holo_desk": False}),
+        **(jarvis.preview.status() if hasattr(jarvis, "preview")
+           else {"preview_enabled": False}),
     }
 
 
@@ -94,15 +98,23 @@ button{background:rgba(0,90,140,.5);border:1px solid #29b6ff;color:#e8f8ff;borde
 button:hover{background:rgba(0,140,210,.6)}
 .quick{display:flex;gap:8px;flex-wrap:wrap}
 @media(max-width:900px){.grid{grid-template-columns:1fr;grid-template-rows:56px 1fr 180px}.side{display:none}}
+/* Holo desk：圓形全息工作台（純版面切換，沿用既有 canvas 動畫，不加新迴圈） */
+body.holo .grid{grid-template-columns:250px 1fr 250px}
+body.holo .side{border-radius:50%;aspect-ratio:1;align-self:center;overflow:hidden;padding:56px 44px;text-align:center}
+body.holo header,body.holo footer{border-radius:999px}
+body.holo canvas{max-width:min(78vh,96%)}
+body.holo #state{color:#bffcff;text-shadow:0 0 14px #29b6ff}
+#preview{position:absolute;inset:0;margin:auto;max-width:min(70vh,92%);display:none;cursor:grab}
+body.preview-on #preview{display:block}
 #boot{position:fixed;inset:0;background:#01040a;z-index:9;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;transition:opacity 1.2s}
 #boot h1{font-size:44px}#bootlog{color:#6fc3e8;letter-spacing:.25em;font-size:14px;line-height:2;text-align:center}
 </style></head><body><div id="boot"><h1>J.A.R.V.I.S.</h1><div id="bootlog"></div></div><div id="bg"></div><div class="grid">
 <header class="panel"><div><h1>J.A.R.V.I.S.</h1><div class="sub">JUST A RATHER VERY INTELLIGENT SYSTEM</div></div><div id="clock">--:--:--</div></header>
 <aside class="panel side"><h2>SYSTEM 系統</h2><div id="sys"></div><h2 style="margin-top:16px">GPU</h2><div id="gpu"></div></aside>
-<main class="center"><canvas id="core" width="720" height="720"></canvas><div id="state">STANDBY 待命</div></main>
+<main class="center"><canvas id="core" width="720" height="720"></canvas><canvas id="preview" width="720" height="720"></canvas><div id="state">STANDBY 待命</div></main>
 <aside class="panel side"><h2>MODULES 模組</h2><div id="mods"></div><h2 style="margin-top:16px">ACTIVITY 活動</h2><div id="act" style="font-size:13px;line-height:1.6"></div></aside>
 <footer class="panel"><div id="log"><b>J.A.R.V.I.S.</b> 系統上線。你，請下指令，或說 Hey Jarvis。</div>
-<div class="quick"><button data-q="電腦狀態">電腦狀態</button><button data-q="待辦清單">待辦清單</button><button data-q="看一下螢幕">看螢幕</button><button data-q="今日報告">今日報告</button></div>
+<div class="quick"><button data-q="啟動全息桌面">全息桌面</button><button data-q="關閉全息桌面">常駐介面</button><button data-q="開啟手勢預覽">3D 預覽</button><button data-q="關閉手勢預覽">關閉預覽</button><button data-q="電腦狀態">電腦狀態</button><button data-q="待辦清單">待辦清單</button><button data-q="看一下螢幕">看螢幕</button><button data-q="今日報告">今日報告</button></div>
 <form id="f"><input id="in" placeholder="輸入指令…" autocomplete="off"><button>送出</button></form></footer>
 </div><script>
 const c=document.getElementById('core'),x=c.getContext('2d');let t=0,energy=.25;
@@ -136,9 +148,31 @@ async function status(){try{const s=await(await fetch('/api/status')).json();
  $('gpu').innerHTML=`<div class="row"><span>${g.name}</span></div><div class="row"><span>VRAM</span><span>${(g.used_mb/1024).toFixed(1)} / ${(g.total_mb/1024).toFixed(1)} GB</span></div><div class="bar"><i style="width:${p}%"></i></div><div class="row"><span>使用率</span><span>${g.util}%</span></div>`;
  $('mods').innerHTML=s.modules.map(m=>`<div class="row"><span><span class="dot">●</span> ${m.name}</span><span>${m.detail}</span></div>`).join('');
  if(s.state)$('state').textContent=s.state;
+ document.body.classList.toggle('holo',!!s.holo_desk);
+ document.body.classList.toggle('preview-on',!!s.preview_enabled);
+ if(s.preview_enabled)drawPreview(s);
  $('act').innerHTML=s.recent.slice().reverse().map(r=>`<div>L${r.level} ${r.command}</div>`).join('')||'尚無活動';
 }catch(e){}}
 status();setInterval(status,1500);
+const pv=document.getElementById('preview'),px=pv.getContext('2d');let pvDrag=null;
+function drawPreview(s){px.clearRect(0,0,720,720);const tr=s.preview_transform||{};
+ const yaw=(tr.yaw_deg||0)*Math.PI/180,pitch=(tr.pitch_deg||0)*Math.PI/180;
+ const base=720*.26*(tr.scale||1),cx=360+(tr.pan_x||0)*720,cy=360+(tr.pan_y||0)*720;
+ const pts=(s.preview_vertices||[]).map(v=>{const[x,y,z]=v;
+  const x1=x*Math.cos(yaw)+z*Math.sin(yaw),z1=-x*Math.sin(yaw)+z*Math.cos(yaw);
+  const y2=y*Math.cos(pitch)-z1*Math.sin(pitch),z2=y*Math.sin(pitch)+z1*Math.cos(pitch);
+  const d=4/Math.max(4-z2,.5);return[cx+x1*base*d,cy-y2*base*d]});
+ px.strokeStyle='rgba(255,214,120,.95)';px.lineWidth=2;px.shadowColor='#ffb84d';px.shadowBlur=8;
+ (s.preview_edges||[]).forEach(e=>{px.beginPath();px.moveTo(...pts[e[0]]);px.lineTo(...pts[e[1]]);px.stroke()});
+ px.shadowBlur=0;px.fillStyle='#ffe1a8';px.font='15px sans-serif';px.textAlign='center';
+ px.fillText((s.preview_model||'')+'  拖拉旋轉 / 滾輪縮放',360,700)}
+async function previewPost(body){try{await fetch('/api/preview',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});status()}catch(e){}}
+pv.addEventListener('pointerdown',e=>{pvDrag=[e.clientX,e.clientY]});
+pv.addEventListener('pointermove',e=>{if(!pvDrag)return;
+ const dx=(e.clientX-pvDrag[0])/pv.clientWidth,dy=(e.clientY-pvDrag[1])/pv.clientHeight;
+ pvDrag=[e.clientX,e.clientY];previewPost({action:'drag',dx,dy})});
+pv.addEventListener('pointerup',()=>pvDrag=null);
+pv.addEventListener('wheel',e=>{e.preventDefault();previewPost({action:'scale',factor:e.deltaY<0?1.08:0.93})},{passive:false});
 async function send(q){if(!q)return;energy=1;$('state').textContent='PROCESSING 處理中';
  $('log').innerHTML+=`<div><b>你</b> ${q}</div>`;$('log').scrollTop=1e9;
  try{const r=await(await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:q})})).json();
@@ -174,6 +208,21 @@ def serve_hud(jarvis, port: int = 8765) -> ThreadingHTTPServer:
                 payload = json.loads(self.rfile.read(length) or b"{}")
             except json.JSONDecodeError:
                 payload = {}
+            if self.path == "/api/preview":
+                # 預覽變換只作用於預覽介面，不觸發工具/桌面控制。
+                preview = getattr(jarvis, "preview", None)
+                if preview is not None:
+                    action = str(payload.get("action", ""))
+                    if action == "drag":
+                        preview.apply_drag(float(payload.get("dx", 0)),
+                                           float(payload.get("dy", 0)))
+                    elif action == "scale":
+                        preview.apply_scale(float(payload.get("factor", 1)))
+                    elif action == "reset":
+                        preview.reset()
+                self._send(json.dumps({"ok": True}).encode(),
+                           "application/json; charset=utf-8")
+                return
             text = str(payload.get("text", "")).strip()
             before = len(jarvis.mouth.history)
             if text:

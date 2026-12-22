@@ -45,5 +45,10 @@
   "desktop_control_timeout_seconds": 15,
   "firewall_guard_readonly": true,
   "barge_in_enabled": false,
-  "barge_in_threshold_rms": 900
+  "barge_in_threshold_rms": 900,
+  "clap_wake_enabled": false,
+  "clap_peak_threshold": 0.22,
+  "clap_cooldown_seconds": 8.0,
+  "hud_mode": "standard",
+  "gesture_preview_enabled": false
 }
